@@ -19,16 +19,22 @@ Until that is decided, every input method must produce the same `LaunchResult`, 
 - **Launch contract:** `LaunchResult` = speed (m/s), unit direction on the floor (x = world X, y = world Z), timestamp. Keep it stable.
 
 ## Roll model
+2D on the floor plane, fixed time step (default 1/240 s), green shape from `IGreenSurface` (height + slope):
 ```
-a  = -mu*g - g*sin(theta)          theta = slope along roll, + uphill
-mu = vs^2 / (2*g*ds)               vs = 1.83 m/s (Stimpmeter release), ds = stimp in metres
+a  = -mu*g*v_hat - (5/7)*g*grad(h)   grad(h) = slope (dh/dx, dh/dz); 5/7 = rolling solid ball
+mu = vs^2 / (2*g*ds)                 vs = 1.83 m/s (Stimpmeter release), ds = stimp in metres
 flat stop distance = v^2 / (2*mu*g)
+at rest: stays while (5/7)*|grad(h)| <= mu, else rolls downhill
 ```
-- Default stimp 10 ft -> mu ≈ 0.056. Tunable in `RollSettings`.
-- Holed rule: ball centre passes over the hole at ≤ 1.0 m/s (≈ "would roll 3 ft past" at stimp 10).
-- Hole Ø 108 mm, ball Ø 42.7 mm. Path is a straight line; side slope (break) is not modelled yet.
+- Default stimp 10 ft -> mu ≈ 0.056; a ball at rest holds on slopes up to ~7.8 %. Tunable in `RollSettings`.
+- Small-slope approximation; fine for greens (< ~8 %). Slopes in UI and data: percent.
+- Hole: when the ball centre enters the hole circle it drops if speed ≤ maxCaptureSpeed × chord / diameter
+  (1.3 m/s over the centre, less towards the edge; published estimates 1.3–1.6 m/s). Faster: centred = hops the hole,
+  off-centre = lip-out (turned away from the hole, loses speed). Captured balls drop into the cup (Path depth).
+- Hole Ø 108 mm, ball Ø 42.7 mm.
+- Sanity check (stimp 10, 2 % side slope): 3 m putt aims ~27 cm uphill, 6 m ~63 cm.
 
-Reference values (flat, stimp 10), covered by `Assets/Tests/EditMode/RollSimulatorTests.cs`:
+Reference values (flat, stimp 10), covered by `Assets/Tests/EditMode/RollSimulatorTests.cs` (slopes: `SlopeRollTests.cs`):
 
 | Putt | Launch speed | Travel per frame @30 fps |
 |---|---|---|
@@ -41,13 +47,27 @@ Reference values (flat, stimp 10), covered by `Assets/Tests/EditMode/RollSimulat
 ```
 Assets/
   Scripts/
-    Putting/        ARGolf.Putting asmdef: plain C#, no MonoBehaviours (LaunchResult, RollSettings, RollSimulator)
-    *.cs            MonoBehaviours in Assembly-CSharp (SwipeLauncher, VirtualBall, BallDropController, CameraFollow)
+    Putting/        ARGolf.Putting asmdef: plain C#, no MonoBehaviours (LaunchResult, RollSettings, RollSimulator,
+                    GreenSurface, HeightField, GreenDefinition, GreenModel, FamousGreens, PuttSolver)
+    *.cs            MonoBehaviours in Assembly-CSharp (VirtualBall, GreenView, GreenPracticeController, launchers, cameras)
   Tests/EditMode/   ARGolf.Putting.Tests asmdef (Unity Test Framework, NUnit)
   Editor/           editor-only tools
 ```
 - Physics and estimation logic go in `Scripts/Putting/` as plain C# so it can be unit-tested in EditMode.
 - Planned scripts (add as needed): `SessionFlow` (find floor → place hole → ready → rolling → result), `HolePlacer`, `PuttLine` (aim line), `HudController`/`ResultPanel`, `StatsStore` (JSON on phone), plus one launcher per hit-detection method.
+
+## Greens
+- A green is a `GreenDefinition` (green-local metres, x = right, y = away from the player): outline (oval + wobbles),
+  stimp, fringe, height features (tilt %, tiers, mounds/hollows, ridges/swales, crowns), pins, putts.
+- `GreenModel.Build` bakes it into a `HeightField` (10 cm grid, lowest point on the green = 0); `PlacedGreen` puts it
+  in the world (origin + yaw). Friction: green 1, fringe (default stimp 5) and rough (stimp 1.5) scaled by
+  stimp ratio, blended over 10 cm at each edge. The ball sits 3 mm (fringe) / 12 mm (rough) into the grass.
+- Built-in greens in `FamousGreens` ("inspired by", not surveys; no course logos). `GreenTests` checks every green:
+  pins ≥ 1 m inside the edge on slopes < 75 % of the holding slope, balls on the green and at rest, putt names state
+  the real distance (±10 %), every putt holeable by `PuttSolver`. Add a green there and run the tests.
+- `PuttSolver.Solve` = ideal putt (drops at the speed that would roll ~40 cm past), used for the ideal line.
+- Scene: Tools > AR Golf > Build Famous Greens Scene -> `Assets/Scenes/FamousGreens.unity` (owner: Person A).
+  `GreenView` draws the green at runtime (`visualHeightScale` 0 = flat for AR, slope colours, contours).
 
 ## Phases (each has a check; don't start the next in a track before it passes)
 | # | Phase | Done when |
@@ -62,6 +82,7 @@ Validation targets (20 putts): speed ±10%, direction ±1° (1° ≈ 5.2 cm side
 
 ## Repo rules
 - **One owner per scene and prefab.** Scenes merge badly; don't edit a `.unity`/`.prefab` the current user doesn't own.
+- Asset Store packs are never committed (public repo): gitignore them (e.g. `Assets/Tree9/`, `Assets/TreePackVol.1/`). Scenery trees are our own (`TreeGenerator`, generated in code); store/Kenney models are optional (`GreenScenery.generateTrees` off).
 - Commit `.meta` files with their assets. Never commit `Library/`, `Temp/`, `Obj/`, `Build/`, `Logs/`, `UserSettings/`.
 - Small commits, pull daily, push before stopping for the day.
 
