@@ -53,6 +53,12 @@ public class AimPowerLauncher : MonoBehaviour
     /// <summary>Gauge value 0..1.</summary>
     public float GaugeValue { get; private set; }
 
+    /// <summary>
+    /// Camera mode: while Idle, show the arrow and let A / D turn it; the power comes from the real putt
+    /// (LaunchExternal) instead of the gauge.
+    /// </summary>
+    public bool ExternalAim { get; set; }
+
     public event Action<LaunchResult> Launched;
     public event Action<Phase> PhaseChanged;
 
@@ -101,16 +107,13 @@ public class AimPowerLauncher : MonoBehaviour
         var kb = Keyboard.current;
         if (kb != null)
         {
-            if (CurrentPhase == Phase.Aiming)
+            if (CurrentPhase == Phase.Idle && ExternalAim)
             {
-                float turn = 0f;
-                if (kb.aKey.isPressed) turn -= 1f;
-                if (kb.dKey.isPressed) turn += 1f;
-                if (turn != 0f)
-                {
-                    float speed = aimSpeed * (kb.shiftKey.isPressed ? fineAimFactor : 1f);
-                    AimDirection = Quaternion.Euler(0f, turn * speed * Time.deltaTime, 0f) * AimDirection;
-                }
+                TurnAim(kb);
+            }
+            else if (CurrentPhase == Phase.Aiming)
+            {
+                TurnAim(kb);
 
                 if (kb.spaceKey.wasPressedThisFrame)
                 {
@@ -143,6 +146,32 @@ public class AimPowerLauncher : MonoBehaviour
         UpdateArrow();
     }
 
+    void TurnAim(Keyboard kb)
+    {
+        float turn = 0f;
+        if (kb.aKey.isPressed) turn -= 1f;
+        if (kb.dKey.isPressed) turn += 1f;
+        if (turn == 0f)
+            return;
+        float speed = aimSpeed * (kb.shiftKey.isPressed ? fineAimFactor : 1f);
+        AimDirection = Quaternion.Euler(0f, turn * speed * Time.deltaTime, 0f) * AimDirection;
+    }
+
+    /// <summary>
+    /// Launch from a real putt (camera tracker): speed in m/s, angle in degrees off the aim arrow (+ = right).
+    /// Ignored while the keyboard gauge is running. The gauge value is set from the speed for the power display.
+    /// </summary>
+    public bool LaunchExternal(float speed, float angleDegrees, double timestamp)
+    {
+        if (CurrentPhase == Phase.Power)
+            return false;
+        GaugeValue = Mathf.Clamp01(speed / maxLaunchSpeed);
+        LaunchResult launch = CameraShot.ToLaunch(speed, angleDegrees, new Vector2(AimDirection.x, AimDirection.z), timestamp);
+        Launched?.Invoke(launch);
+        SetPhase(Phase.Idle);
+        return true;
+    }
+
     void Hit()
     {
         var launch = new LaunchResult(GaugeValue * maxLaunchSpeed,
@@ -162,7 +191,7 @@ public class AimPowerLauncher : MonoBehaviour
     {
         if (arrow == null)
             return;
-        bool show = CurrentPhase != Phase.Idle && ball != null;
+        bool show = (CurrentPhase != Phase.Idle || ExternalAim) && ball != null;
         if (arrow.gameObject.activeSelf != show)
             arrow.gameObject.SetActive(show);
         if (!show)

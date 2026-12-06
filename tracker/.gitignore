@@ -1,0 +1,5 @@
+.venv/
+__pycache__/
+.pytest_cache/
+# Per setup (camera position): every player calibrates their own.
+calibration.json

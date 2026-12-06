@@ -52,6 +52,8 @@ Assets/
     *.cs            MonoBehaviours in Assembly-CSharp (VirtualBall, GreenView, GreenPracticeController, launchers, cameras)
   Tests/EditMode/   ARGolf.Putting.Tests asmdef (Unity Test Framework, NUnit)
   Editor/           editor-only tools
+tracker/            Python (uv) real-ball tracker: webcam -> speed + angle -> UDP to Unity (TrackerLink, ArPuttMode).
+                    See tracker/README.md. Models in models/ (gitignored).
 ```
 - Physics and estimation logic go in `Scripts/Putting/` as plain C# so it can be unit-tested in EditMode.
 - Planned scripts (add as needed): `SessionFlow` (find floor → place hole → ready → rolling → result), `HolePlacer`, `PuttLine` (aim line), `HudController`/`ResultPanel`, `StatsStore` (JSON on phone), plus one launcher per hit-detection method.

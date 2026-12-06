@@ -9,16 +9,16 @@ using UnityEngine.SceneManagement;
 
 /// <summary>
 /// Builds Assets/Scenes/FamousGreens.unity: the built-in greens (FamousGreens) with a ball, hole and flag,
-/// keyboard aim + power (AimPowerLauncher), follow camera and GreenPracticeController.
+/// keyboard aim + power (AimPowerLauncher), follow camera, GreenPracticeController and the camera mode (ArPuttMode).
 /// Run from Tools > AR Golf > Build Famous Greens Scene. Rebuilding overwrites the scene.
-/// Reuses the aim arrow from the PuttingGreen scene if it exists.
+/// The aim arrow mesh and material are kept in Assets/Generated/FamousGreens (made by the old PuttingGreen builder).
 /// </summary>
 public static class FamousGreensBuilder
 {
     const string ScenePath = "Assets/Scenes/FamousGreens.unity";
     const string GenDir = "Assets/Generated/FamousGreens";
-    const string ArrowMeshPath = "Assets/Generated/PuttingGreen/AimArrowMesh.asset";
-    const string ArrowMaterialPath = "Assets/Generated/PuttingGreen/AimArrow.mat";
+    const string ArrowMeshPath = "Assets/Generated/FamousGreens/AimArrowMesh.asset";
+    const string ArrowMaterialPath = "Assets/Generated/FamousGreens/AimArrow.mat";
 
     // Kenney (CC0, in git): fallback scenery. Pines only (018/021/059 are mossy stumps that read as tan rocks);
     // bushes are the all-green flat_* models.
@@ -184,6 +184,13 @@ public static class FamousGreensBuilder
         controller.hole = hole.transform;
         controller.ground = ground.transform;
         controller.water = water.transform;
+
+        // Real putts from the camera tracker (tracker/ball_tracker): "Switch to AR" button, bottom right.
+        var trackerLink = game.AddComponent<TrackerLink>();
+        var arMode = game.AddComponent<ArPuttMode>();
+        arMode.link = trackerLink;
+        arMode.launcher = launcher;
+        arMode.ball = virtualBall;
 
         float low = view.LowestVisualHeight - 0.01f;
         ground.transform.position = new Vector3(0f, low, 0f);
